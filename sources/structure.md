@@ -2,7 +2,8 @@
 
 ## Nagy Márton források
 
-* nagym
+* nagym/
 	* Vektor.pdf -> fő jegyzet
 	* Vektor.md -> bővebb tartalomjegyzék
 	* links.md -> link a jegyzethez online
+	* peldak/ -> beadandók
