@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3. feladat – Vizuális megvalósítás (Bolha &amp; 5. egységgyökök)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #f59e0b;
+      --good: #34d399;
+      --border: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      padding: 18px 24px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    header p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tab-btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #062033;
+      border-color: var(--accent);
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+
+    .control {
+      margin-bottom: 14px;
+    }
+
+    .control-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+
+    .control-top span.val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--accent-2);
+      font-weight: 600;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    button.action {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    button.action:hover {
+      border-color: var(--accent);
+    }
+
+    .canvas-wrap {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    svg {
+      width: 100%;
+      height: 540px;
+      background: #070d19;
+      border-radius: 8px;
+      display: block;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 0 6px 4px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .readout {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+      display: grid;
+      gap: 6px;
+    }
+
+    .math-note {
+      margin-top: 12px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .math-note code {
+      color: var(--good);
+      background: var(--panel-2);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Vektorszámítás – 3. feladat vizuális szemléltetése</h1>
+      <p>Interaktív síkbeli / komplex síkos ábrázolás a 3.a és 3.b feladatrészekhez</p>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="part-a">3.a) Bolha ugrásai &amp; határpont</button>
+      <button class="tab-btn" data-tab="part-b">3.b) 5. egységgyökök</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- 3.a SZEKCIO -->
+    <section id="part-a" class="grid">
+      <div class="card">
+        <h2>Paraméterek (3.a)</h2>
+
+        <div class="control">
+          <div class="control-top">
+            <label for="param-a">Kezdő ugrás hossza (a &gt; 0)</label>
+            <span class="val" id="val-a">2.00</span>
+          </div>
+          <input id="param-a" type="range" min="0.5" max="4.0" step="0.1" value="2.0" />
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <label for="param-beta">Aránytényező (0 &lt; β &lt; 1)</label>
+            <span class="val" id="val-beta">0.65</span>
+          </div>
+          <input id="param-beta" type="range" min="0.1" max="0.92" step="0.01" value="0.65" />
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <label for="param-alpha">Fordulási szög (α, hegyes: 0°–90°)</label>
+            <span class="val" id="val-alpha">35°</span>
+          </div>
+          <input id="param-alpha" type="range" min="5" max="89" step="1" value="35" />
+        </div>
+
+        <div class="control">
+          <div class="control-top">
+            <label for="param-n">Ugrások száma (N)</label>
+            <span class="val" id="val-n">12</span>
+          </div>
+          <input id="param-n" type="range" min="0" max="60" step="1" value="12" />
+        </div>
+
+        <div class="btn-row">
+          <button class="action" id="btn-play">▶ Léptetés</button>
+          <button class="action" id="btn-limit">N → 60 (Közelítés z∞-höz)</button>
+          <button class="action" id="btn-reset">Alaphelyzet</button>
+        </div>
+
+        <div class="readout" id="readout-a"></div>
+
+        <div class="math-note">
+          <p>
+            Az első ugrás a pozitív valós (x) tengely mentén indul: <code>w₁ = a</code>.
+            A <code>k</code>-adik ugrás hossza <code>a·β^(k-1)</code>, elfordulása <code>(k-1)α</code>.
+          </p>
+          <p>
+            Mivel <code>0 &lt; β &lt; 1</code>, a mértani sor konvergens, és a bolha a
+            <code>z∞ = a / (1 − β·e^(iα))</code> pontba tart.
+          </p>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <svg id="svg-a" viewBox="-400 -320 800 640" aria-label="Bolha ugrásai a síkon"></svg>
+        <div class="legend">
+          <span class="legend-item"><span class="dot" style="background:#000000;border:1px solid #38bdf8;"></span> Origó (0, 0)</span>
+          <span class="legend-item"><span class="dot" style="background:#38bdf8;"></span> Ugrásvektorok (w_k)</span>
+          <span class="legend-item"><span class="dot" style="background:#f59e0b;"></span> Aktuális helyzet (z_N)</span>
+          <span class="legend-item"><span class="dot" style="background:#34d399;"></span> Határpont (z_∞)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3.b SZEKCIO -->
+    <section id="part-b" class="grid hidden">
+      <div class="card">
+        <h2>5. egységgyökök (3.b)</h2>
+        <p style="font-size:0.9rem; color:var(--muted); margin-top:0;">
+          A <code>z⁵ = 1</code> egyenlet gyökei az egységkörön szabályos ötszöget alkotnak:
+          <code>r_k^(5) = cos(2kπ/5) + i·sin(2kπ/5)</code>, <code>k = 0, 1, 2, 3, 4</code>.
+        </p>
+
+        <div class="control">
+          <div class="control-top">
+            <label for="param-k">Kiválasztott index (k)</label>
+            <span class="val" id="val-k">k = 1 (72°)</span>
+          </div>
+          <input id="param-k" type="range" min="0" max="4" step="1" value="1" />
+        </div>
+
+        <div class="readout" id="readout-b"></div>
+
+        <div class="math-note">
+          <p>
+            A feladatsor útmutatása szerint a <code>cos(2π/5)</code> és <code>sin(2π/5)</code>
+            értékek szögfelező / trigonometrikus azonosságokkal másodfokú egyenletre vezetnek, így
+            csak négyzetgyökökkel és algebrai műveletekkel is felírhatók.
+          </p>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <svg id="svg-b" viewBox="-360 -360 720 720" aria-label="Ötödik egységgyökök az egységkörön"></svg>
+        <div class="legend">
+          <span class="legend-item"><span class="dot" style="background:#64748b;"></span> Egységkör (|z| = 1)</span>
+          <span class="legend-item"><span class="dot" style="background:#38bdf8;"></span> Ötödik egységgyökök</span>
+          <span class="legend-item"><span class="dot" style="background:#f59e0b;"></span> Kijelölt gyök (r_k^(5))</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // Fülek váltása
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        document.getElementById("part-a").classList.toggle("hidden", target !== "part-a");
+        document.getElementById("part-b").classList.toggle("hidden", target !== "part-b");
+      });
+    });
+
+    // --- 3.a LOGIKA ---
+    const elA = document.getElementById("param-a");
+    const elBeta = document.getElementById("param-beta");
+    const elAlpha = document.getElementById("param-alpha");
+    const elN = document.getElementById("param-n");
+    const svgA = document.getElementById("svg-a");
+    const readoutA = document.getElementById("readout-a");
+
+    let animTimer = null;
+
+    function fmtNum(x) {
+      const v = Math.abs(x) < 1e-9 ? 0 : x;
+      return v.toFixed(3);
+    }
+
+    function fmtComplex(re, im) {
+      const r = fmtNum(re);
+      const iAbs = fmtNum(Math.abs(im));
+      const sign = im >= -1e-9 ? "+" : "-";
+      return `${r} ${sign} ${iAbs}i`;
+    }
+
+    function renderPartA() {
+      const a = parseFloat(elA.value);
+      const beta = parseFloat(elBeta.value);
+      const alphaDeg = parseFloat(elAlpha.value);
+      const alpha = (alphaDeg * Math.PI) / 180;
+      const N = parseInt(elN.value, 10);
+
+      document.getElementById("val-a").textContent = a.toFixed(2);
+      document.getElementById("val-beta").textContent = beta.toFixed(2);
+      document.getElementById("val-alpha").textContent = `${alphaDeg}°`;
+      document.getElementById("val-n").textContent = `${N}`;
+
+      // Pozíciók kiszámítása
+      const points = [{ re: 0, im: 0 }];
+      let curRe = 0;
+      let curIm = 0;
+
+      for (let k = 1; k <= N; k++) {
+        const len = a * Math.pow(beta, k - 1);
+        const angle = (k - 1) * alpha;
+        curRe += len * Math.cos(angle);
+        curIm += len * Math.sin(angle);
+        points.push({ re: curRe, im: curIm });
+      }
+
+      // Határpont z_inf = a / (1 - beta * e^(i*alpha))
+      const denomRe = 1 - beta * Math.cos(alpha);
+      const denomIm = -beta * Math.sin(alpha);
+      const denomSq = denomRe * denomRe + denomIm * denomIm;
+      const infRe = (a * denomRe) / denomSq;
+      const infIm = (-a * denomIm) / denomSq;
+
+      // Automatikus skálázás, hogy a pálya és z_inf kényelmesen elférjen
+      let maxCoord = Math.max(a, Math.hypot(infRe, infIm) * 1.15, 2.5);
+      for (const p of points) {
+        maxCoord = Math.max(maxCoord, Math.abs(p.re) * 1.15, Math.abs(p.im) * 1.15);
+      }
+      const scale = 250 / maxCoord;
+
+      const toSvgX = (re) => re * scale;
+      const toSvgY = (im) => -im * scale;
+
+      let html = `
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+          </marker>
+        </defs>
+      `;
+
+      // Rács és tengelyek
+      for (let i = -360; i <= 360; i += 40) {
+        html += `<line x1="${i}" y1="-320" x2="${i}" y2="320" stroke="#132038" stroke-width="1" />`;
+      }
+      for (let j = -280; j <= 280; j += 40) {
+        html += `<line x1="-400" y1="${j}" x2="400" y2="${j}" stroke="#132038" stroke-width="1" />`;
+      }
+      html += `<line x1="-400" y1="0" x2="400" y2="0" stroke="#475569" stroke-width="1.5" />`;
+      html += `<line x1="0" y1="-320" x2="0" y2="320" stroke="#475569" stroke-width="1.5" />`;
+      html += `<text x="378" y="-8" fill="#94a3b8" font-size="12">Re (x)</text>`;
+      html += `<text x="8" y="-298" fill="#94a3b8" font-size="12">Im (y)</text>`;
+
+      // Ugrásvektorok kirajzolása
+      for (let k = 1; k < points.length; k++) {
+        const p0 = points[k - 1];
+        const p1 = points[k];
+        const x1 = toSvgX(p0.re);
+        const y1 = toSvgY(p0.im);
+        const x2 = toSvgX(p1.re);
+        const y2 = toSvgY(p1.im);
+        const opacity = Math.max(0.25, 1 - (k - 1) * 0.015);
+        html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#38bdf8" stroke-opacity="${opacity}" stroke-width="2" marker-end="url(#arrow)" />`;
+        html += `<circle cx="${x2}" cy="${y2}" r="3" fill="#7dd3fc" fill-opacity="${opacity}" />`;
+      }
+
+      // Origó
+      html += `<circle cx="0" cy="0" r="5" fill="#ffffff" stroke="#38bdf8" stroke-width="2" />`;
+      html += `<text x="8" y="16" fill="#e2e8f0" font-size="12">z₀ = 0</text>`;
+
+      // Határpont z_inf
+      const ix = toSvgX(infRe);
+      const iy = toSvgY(infIm);
+      html += `<circle cx="${ix}" cy="${iy}" r="6.5" fill="#34d399" stroke="#064e3b" stroke-width="1.5" />`;
+      html += `<text x="${ix + 9}" y="${iy - 6}" fill="#34d399" font-size="12" font-weight="bold">z_∞</text>`;
+
+      // Aktuális pont z_N
+      const last = points[points.length - 1];
+      const lx = toSvgX(last.re);
+      const ly = toSvgY(last.im);
+      html += `<circle cx="${lx}" cy="${ly}" r="6" fill="#f59e0b" stroke="#78350f" stroke-width="1.5" />`;
+      html += `<text x="${lx + 9}" y="${ly + 14}" fill="#f59e0b" font-size="12" font-weight="bold">z_${N}</text>`;
+
+      svgA.innerHTML = html;
+
+      const distToLimit = Math.hypot(last.re - infRe, last.im - infIm);
+      readoutA.innerHTML = `
+        <div>z_${N} = ${fmtComplex(last.re, last.im)}</div>
+        <div style="color:#34d399;">z_∞ = ${fmtComplex(infRe, infIm)}</div>
+        <div style="color:#94a3b8;">|z_${N} − z_∞| = ${fmtNum(distToLimit)}</div>
+      `;
+    }
+
+    function stopAnim() {
+      if (animTimer) {
+        clearInterval(animTimer);
+        animTimer = null;
+        document.getElementById("btn-play").textContent = "▶ Léptetés";
+      }
+    }
+
+    document.getElementById("btn-play").addEventListener("click", () => {
+      if (animTimer) {
+        stopAnim();
+        return;
+      }
+      if (parseInt(elN.value, 10) >= 60) {
+        elN.value = 0;
+      }
+      document.getElementById("btn-play").textContent = "⏸ Megállítás";
+      animTimer = setInterval(() => {
+        const cur = parseInt(elN.value, 10);
+        if (cur < 60) {
+          elN.value = cur + 1;
+          renderPartA();
+        } else {
+          stopAnim();
+        }
+      }, 140);
+    });
+
+    document.getElementById("btn-limit").addEventListener("click", () => {
+      stopAnim();
+      elN.value = 60;
+      renderPartA();
+    });
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      stopAnim();
+      elA.value = 2.0;
+      elBeta.value = 0.65;
+      elAlpha.value = 35;
+      elN.value = 12;
+      renderPartA();
+    });
+
+    [elA, elBeta, elAlpha, elN].forEach((el) => {
+      el.addEventListener("input", () => {
+        stopAnim();
+        renderPartA();
+      });
+    });
+
+    // --- 3.b LOGIKA (5. egységgyökök) ---
+    const elK = document.getElementById("param-k");
+    const svgB = document.getElementById("svg-b");
+    const readoutB = document.getElementById("readout-b");
+
+    function renderPartB() {
+      const k = parseInt(elK.value, 10);
+      const deg = (k * 360) / 5;
+      document.getElementById("val-k").textContent = `k = ${k} (${deg}°)`;
+
+      const R = 240;
+      const roots = [];
+      for (let j = 0; j < 5; j++) {
+        const ang = (2 * Math.PI * j) / 5;
+        roots.push({
+          j,
+          ang,
+          re: Math.cos(ang),
+          im: Math.sin(ang),
+          x: R * Math.cos(ang),
+          y: -R * Math.sin(ang)
+        });
+      }
+
+      let html = `
+        <line x1="-320" y1="0" x2="320" y2="0" stroke="#475569" stroke-width="1.5" />
+        <line x1="0" y1="-320" x2="0" y2="320" stroke="#475569" stroke-width="1.5" />
+        <circle cx="0" cy="0" r="${R}" fill="none" stroke="#64748b" stroke-width="1.8" stroke-dasharray="6 4" />
+      `;
+
+      // Szabályos ötszög összekötése
+      const polyPts = roots.map((r) => `${r.x},${r.y}`).join(" ");
+      html += `<polygon points="${polyPts}" fill="#38bdf8" fill-opacity="0.08" stroke="#38bdf8" stroke-width="1.5" />`;
+
+      for (const r of roots) {
+        const isSel = r.j === k;
+        html += `
+          <line x1="0" y1="0" x2="${r.x}" y2="${r.y}"
+                stroke="${isSel ? "#f59e0b" : "#38bdf8"}"
+                stroke-width="${isSel ? "2.8" : "1.2"}"
+                stroke-opacity="${isSel ? "1" : "0.55"}" />
+          <circle cx="${r.x}" cy="${r.y}" r="${isSel ? "8" : "5.5"}"
+                  fill="${isSel ? "#f59e0b" : "#38bdf8"}" />
+          <text x="${r.x * 1.14}" y="${r.y * 1.14 + 4}"
+                text-anchor="middle"
+                fill="${isSel ? "#f59e0b" : "#e2e8f0"}"
+                font-size="13" font-weight="${isSel ? "bold" : "normal"}">
+            r_${r.j}^(5)
+          </text>
+        `;
+      }
+
+      svgB.innerHTML = html;
+
+      const sel = roots[k];
+      // Gyökös zárt alakok ellenőrzéshez:
+      // cos(2pi/5) = (sqrt(5) - 1) / 4; sin(2pi/5) = sqrt(10 + 2*sqrt(5)) / 4
+      const cosExact = (Math.sqrt(5) - 1) / 4;
+      const sinExact = Math.sqrt(10 + 2 * Math.sqrt(5)) / 4;
+
+      readoutB.innerHTML = `
+        <div>r_${k}^(5) ≈ ${fmtComplex(sel.re, sel.im)}</div>
+        <div style="color:#94a3b8;">cos(2π/5) = (√5 − 1)/4 ≈ ${fmtNum(cosExact)}</div>
+        <div style="color:#94a3b8;">sin(2π/5) = √(10 + 2√5)/4 ≈ ${fmtNum(sinExact)}</div>
+      `;
+    }
+
+    elK.addEventListener("input", renderPartB);
+
+    renderPartA();
+    renderPartB();
+  </script>
+</body>
+</html>

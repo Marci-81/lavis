@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <title>2. feladat (A–D) – 3D vektor-műveletek (AI Agent sablon)</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; color: #eee; font-family: sans-serif; }
+    #panel {
+      position: fixed; top: 12px; left: 12px;
+      background: rgba(0, 0, 0, 0.82); padding: 12px 14px;
+      border-radius: 6px; font-size: 13px; line-height: 1.5; max-width: 380px;
+    }
+    #tasks { margin-bottom: 8px; display: flex; gap: 6px; }
+    button {
+      background: #222; color: #eee; border: 1px solid #555;
+      border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 13px;
+    }
+    button.active { background: #2563eb; border-color: #60a5fa; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="panel">
+    <div id="tasks">
+      <button data-task="A" class="active">2.A</button>
+      <button data-task="B">2.B</button>
+      <button data-task="C">2.C</button>
+      <button data-task="D">2.D</button>
+    </div>
+    <div id="info"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // 1. feladatból adott vektorok (ortonormált bázisban)
+    const VECTORS = {
+      s: new THREE.Vector3(2, 3, 1),
+      u: new THREE.Vector3(2, 1, -2),
+      v: new THREE.Vector3(3, 5, 0),
+      w: new THREE.Vector3(2, 6, 4)
+    };
+
+    /**
+     * Ferde / merőleges levetítés `vec` vektorra a `planeNormal` normálvektorú síkra,
+     * `rayDir` vetítési irány mentén: vec' = vec - ((vec · planeNormal) / (rayDir · planeNormal)) * rayDir.
+     */
+    function projectObliqueOntoPlane(vec, planeNormal, rayDir) {
+      const denom = rayDir.dot(planeNormal);
+      if (Math.abs(denom) < 1e-9) {
+        throw new Error('A vetítési irány párhuzamos a síkkal (rayDir · planeNormal = 0).');
+      }
+      const t = vec.dot(planeNormal) / denom;
+      const shift = rayDir.clone().multiplyScalar(-t);
+      const projected = vec.clone().add(shift);
+      return { projected, shift, t };
+    }
+
+    /**
+     * Tükrözés `vec` vektorra a `planeNormal` normálvektorú síkra:
+     * vec_refl = vec - 2 * ((vec · planeNormal) / |planeNormal|^2) * planeNormal.
+     */
+    function reflectAcrossPlane(vec, planeNormal) {
+      const nDotN = planeNormal.dot(planeNormal);
+      if (nDotN === 0) {
+        throw new Error('A sík normálvektora nem lehet nullvektor.');
+      }
+      const normalComp = planeNormal.clone().multiplyScalar(vec.dot(planeNormal) / nDotN);
+      const reflected = vec.clone().sub(normalComp.clone().multiplyScalar(2));
+      return { reflected, normalComp };
+    }
+
+    /**
+     * Forgatás `vec` vektorra az `axis` tengely körül `angleDeg` fokkal (Rodrigues-formula).
+     */
+    function rotateAroundAxis(vec, axis, angleDeg) {
+      const k = axis.clone().normalize();
+      const rad = THREE.MathUtils.degToRad(angleDeg);
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+
+      const term1 = vec.clone().multiplyScalar(cos);
+      const term2 = k.clone().cross(vec).multiplyScalar(sin);
+      const term3 = k.clone().multiplyScalar(k.dot(vec) * (1 - cos));
+      const rotated = term1.add(term2).add(term3);
+      return { rotated, axisUnit: k, angleDeg };
+    }
+
+    /**
+     * Létrehozza a Three.js jelenet alapobjektumait.
+     */
+    function createSceneContext({ bgColor = 0x111111, camPos = [7, 6, 8], axesSize = 4 } = {}) {
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(bgColor);
+
+      const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+      camera.position.set(...camPos);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(innerWidth, innerHeight);
+      document.body.appendChild(renderer.domElement);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      scene.add(new THREE.AmbientLight(0xffffff, 1));
+      if (axesSize > 0) {
+        scene.add(new THREE.AxesHelper(axesSize));
+      }
+
+      const contentGroup = new THREE.Group();
+      scene.add(contentGroup);
+
+      return { scene, camera, renderer, controls, contentGroup };
+    }
+
+    /**
+     * Vektor nyíl hozzáadása a megadott csoporthoz.
+     */
+    function addArrow(group, vec, color, origin = new THREE.Vector3()) {
+      const len = vec.length();
+      if (len < 1e-6) return null;
+      const arrow = new THREE.ArrowHelper(vec.clone().normalize(), origin, len, color, 0.25, 0.15);
+      group.add(arrow);
+      return arrow;
+    }
+
+    /**
+     * Sík hozzáadása a normálvektorával megadva.
+     */
+    function addPlaneByNormal(group, normal, { size = 7, color = 0xa855f7, opacity = 0.2 } = {}) {
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(size, size),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide })
+      );
+      plane.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal.clone().normalize());
+      group.add(plane);
+      return plane;
+    }
+
+    /**
+     * Szakasz hozzáadása két pont között.
+     */
+    function addSegment(group, start, end, color) {
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([start, end]),
+        new THREE.LineBasicMaterial({ color })
+      );
+      group.add(line);
+      return line;
+    }
+
+    /**
+     * Forgástengely vonal hozzáadása.
+     */
+    function addAxisLine(group, axis, length = 8, color = 0xf59e0b) {
+      const dir = axis.clone().normalize().multiplyScalar(length / 2);
+      return addSegment(group, dir.clone().negate(), dir, color);
+    }
+
+    function fmtVec(v, digits = 3) {
+      return `(${v.x.toFixed(digits)}, ${v.y.toFixed(digits)}, ${v.z.toFixed(digits)})`;
+    }
+
+    /**
+     * Felépíti a 2.A–2.D feladatokhoz tartozó adatokat és 3D-s elemeket.
+     */
+    function buildTask(taskId, contentGroup, { s, u, v, w }) {
+      contentGroup.clear();
+
+      if (taskId === 'A') {
+        const { projected, shift } = projectObliqueOntoPlane(s, v, v);
+        addArrow(contentGroup, s, 0x38bdf8);
+        addArrow(contentGroup, v, 0xfb923c);
+        addArrow(contentGroup, projected, 0x4ade80);
+        addArrow(contentGroup, shift, 0xfacc15);
+        addSegment(contentGroup, s, projected, 0xfacc15);
+        addPlaneByNormal(contentGroup, v);
+
+        return {
+          title: '2.A: s⃗ levetítve v⃗-re merőleges síkra, v⃗ mentén',
+          lines: [
+            '<span style="color:#38bdf8">■ Eredeti s⃗ = (2, 3, 1)</span>',
+            '<span style="color:#fb923c">■ Normál / irány v⃗ = (3, 5, 0)</span>',
+            `<span style="color:#4ade80">■ Vetület s⃗⊥ = ${fmtVec(projected)}</span>`,
+            `<span style="color:#facc15">■ Eltolás = ${fmtVec(shift)}</span>`,
+            '<span style="color:#c084fc">■ Sík: 3x + 5y = 0</span>'
+          ]
+        };
+      }
+
+      if (taskId === 'B') {
+        const { projected, shift, t } = projectObliqueOntoPlane(u, w, s);
+        addArrow(contentGroup, u, 0x38bdf8);
+        addArrow(contentGroup, w, 0xfb923c);
+        addArrow(contentGroup, s, 0xfacc15);
+        addArrow(contentGroup, projected, 0x4ade80);
+        addSegment(contentGroup, u, projected, 0xfacc15);
+        addPlaneByNormal(contentGroup, w);
+
+        return {
+          title: '2.B: u⃗ levetítve w⃗-re merőleges síkra, s⃗ mentén',
+          lines: [
+            '<span style="color:#38bdf8">■ Eredeti u⃗ = (2, 1, -2)</span>',
+            '<span style="color:#fb923c">■ Sík normál w⃗ = (2, 6, 4)</span>',
+            '<span style="color:#facc15">■ Vetítési irány s⃗ = (2, 3, 1)</span>',
+            `<span style="color:#4ade80">■ Vetület u′ = ${fmtVec(projected)}</span>`,
+            `<span style="color:#facc15">■ Lépés: t = ${t.toFixed(4)}, eltolás = ${fmtVec(shift)}</span>`
+          ]
+        };
+      }
+
+      if (taskId === 'C') {
+        const planeNormal = u.clone().cross(v); // (10, -6, 7)
+        const { reflected, normalComp } = reflectAcrossPlane(w, planeNormal);
+        addArrow(contentGroup, w, 0x38bdf8);
+        addArrow(contentGroup, reflected, 0x4ade80);
+        addArrow(contentGroup, u, 0x60a5fa);
+        addArrow(contentGroup, v, 0xf97316);
+        addArrow(contentGroup, planeNormal.clone().normalize().multiplyScalar(2.5), 0xfacc15);
+        addSegment(contentGroup, w, reflected, 0xfacc15);
+        addPlaneByNormal(contentGroup, planeNormal);
+
+        return {
+          title: '2.C: w⃗ tükrözve az (u⃗, v⃗) feszítette síkra',
+          lines: [
+            '<span style="color:#38bdf8">■ Eredeti w⃗ = (2, 6, 4)</span>',
+            `<span style="color:#4ade80">■ Tükörkép w′ = ${fmtVec(reflected)}</span>`,
+            `<span style="color:#facc15">■ Normál u⃗×v⃗ = (${planeNormal.x}, ${planeNormal.y}, ${planeNormal.z})</span>`,
+            `<span style="color:#facc15">■ Merőleges komponens = ${fmtVec(normalComp)}</span>`,
+            '<span style="color:#c084fc">■ Sík: span(u⃗, v⃗)</span>'
+          ]
+        };
+      }
+
+      // taskId === 'D'
+      const { rotated } = rotateAroundAxis(v, s, 30);
+      addArrow(contentGroup, v, 0x38bdf8);
+      addArrow(contentGroup, rotated, 0x4ade80);
+      addArrow(contentGroup, s, 0xfacc15);
+      addAxisLine(contentGroup, s, 8, 0xfacc15);
+
+      return {
+        title: '2.D: v⃗ elforgatva s⃗ iránya körül 30°-kal',
+        lines: [
+          '<span style="color:#38bdf8">■ Eredeti v⃗ = (3, 5, 0)</span>',
+          `<span style="color:#4ade80">■ Elforgatott v′ = ${fmtVec(rotated)}</span>`,
+          '<span style="color:#facc15">■ Tengely: s⃗ = (2, 3, 1), szög: 30°</span>'
+        ]
+      };
+    }
+
+    function renderInfo(meta) {
+      document.getElementById('info').innerHTML = `
+        <b>${meta.title}</b><br>
+        ${meta.lines.join('<br>')}<br><br>
+        Egér: forgatás / nagyítás / eltolás
+      `;
+    }
+
+    function startApp() {
+      const ctx = createSceneContext();
+      let currentTask = 'A';
+
+      const applyTask = (taskId) => {
+        currentTask = taskId;
+        const meta = buildTask(taskId, ctx.contentGroup, VECTORS);
+        renderInfo(meta);
+        document.querySelectorAll('#tasks button').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.task === taskId);
+        });
+      };
+
+      document.getElementById('tasks').addEventListener('click', (e) => {
+        if (e.target.matches('button[data-task]')) {
+          applyTask(e.target.dataset.task);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        ctx.camera.aspect = innerWidth / innerHeight;
+        ctx.camera.updateProjectionMatrix();
+        ctx.renderer.setSize(innerWidth, innerHeight);
+      });
+
+      applyTask(currentTask);
+
+      (function loop() {
+        requestAnimationFrame(loop);
+        ctx.controls.update();
+        ctx.renderer.render(ctx.scene, ctx.camera);
+      })();
+    }
+
+    startApp();
+  </script>
+</body>
+</html>

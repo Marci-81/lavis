@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5. feladat – Napnyugta időpontja és iránya (3D)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 15%, #1e293b 0%, #090d16 75%);
+      color: #f1f5f9;
+      overflow: hidden;
+    }
+    #scene { width: 100vw; height: 100vh; }
+
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      width: 390px;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      background: rgba(10, 15, 28, 0.84);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(251, 191, 36, 0.25);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.6);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fbbf24;
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 12px;
+    }
+    .section {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .section-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #38bdf8;
+      margin-bottom: 6px;
+    }
+    .formula-box {
+      background: rgba(15, 23, 42, 0.9);
+      border-left: 3px solid #fbbf24;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: #e2e8f0;
+      white-space: pre-line;
+      margin-bottom: 8px;
+    }
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .stat {
+      background: rgba(30, 41, 59, 0.7);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .stat-label { font-size: 11px; color: #94a3b8; }
+    .stat-val { font-size: 14.5px; font-weight: 700; color: #fde68a; margin-top: 2px; }
+
+    .control-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin: 7px 0;
+      font-size: 12.5px;
+    }
+    input[type="range"] { width: 175px; accent-color: #fbbf24; cursor: pointer; }
+    .note {
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      margin-top: 8px;
+    }
+    .leg-item { display: flex; align-items: center; gap: 5px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="scene"></div>
+
+  <div class="hud">
+    <h1>5. feladat – Napnyugta (okt. 24.)</h1>
+    <div class="subtitle">Általános képlet, behelyettesítés és 3D horizont-vizualizáció</div>
+
+    <div class="section">
+      <div class="section-title">1. Általános képletek (közelítésekkel)</div>
+      <div class="formula-box">Deklináció (körpálya, ε ≈ 23.44°):
+  δ(n) ≈ -arcsin( sin(ε) · cos( 2π(n + 10) / 365 ) )
+
+Napnyugtai óraszög (h = 0°):
+  cos(H₀) = -tan(φ) · tan(δ)
+  Δt_fél = H₀ / 15°  [óra],   t_nyugta ≈ 12:00 + Δt_fél
+
+Irányszög dél felől a horizonton (h = 0°):
+  cos(a_D) = sin(δ) / cos(φ)   (nyugat felé)</div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">2. Paraméterek és behelyettesítés</div>
+      <div class="control-row">
+        <span>Földrajzi szélesség φ:</span>
+        <span id="lat-val">46.07° É</span>
+      </div>
+      <div class="control-row">
+        <span>Állítás:</span>
+        <input type="range" id="lat-slider" min="35" max="60" step="0.01" value="46.07" />
+      </div>
+      <div class="control-row">
+        <span>Napszak (óra) a pályán:</span>
+        <span id="time-slider-val">Napnyugta</span>
+      </div>
+      <div class="control-row">
+        <span>Nap pozíciója:</span>
+        <input type="range" id="hour-slider" min="6" max="20" step="0.05" value="17.1" />
+      </div>
+
+      <div class="formula-box" id="calc-box"></div>
+
+      <div class="result-grid">
+        <div class="stat">
+          <div class="stat-label">Számolt napnyugta</div>
+          <div class="stat-val" id="sunset-time">--:--</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Szög dél felől (Ny felé)</div>
+          <div class="stat-val" id="azimuth-south">--°</div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <div class="leg-item"><span class="dot" style="background:#fbbf24;"></span>Nap &amp; pálya</div>
+        <div class="leg-item"><span class="dot" style="background:#38bdf8;"></span>Dél (0°) &amp; irányív</div>
+        <div class="leg-item"><span class="dot" style="background:#f97316;"></span>Napnyugta pont</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">3. Mi okozza a legnagyobb eltérést?</div>
+      <div class="note">
+        A valós napnyugtától leginkább a <b>légköri fénytörés</b> (a horizont közelében ~0.57°-kal megemeli a Nap látszólagos képét, és a Nap korongjának véges sugara ~0.27°), valamint az <b>időegyenlet</b> (elliptikus Föld-pálya + ferde ekliptika, akár ~15–16 perc eltérés) és a <b>helyi időzóna / hosszúsági korrigálás</b> téríti el a becslést.
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const deg2rad = THREE.MathUtils.degToRad;
+    const rad2deg = THREE.MathUtils.radToDeg;
+
+    // Október 24.: év 297. napja (nem szökőévben: 31+28+31+30+31+30+31+31+30+24 = 297)
+    const DAY_OF_YEAR = 297;
+    const OBLIQUITY_DEG = 23.44;
+
+    function computeSolarData(latDeg, dayOfYear = DAY_OF_YEAR) {
+      const eps = deg2rad(OBLIQUITY_DEG);
+      // Egyszerű körpályás közelítés: őszi napéjegyenlőség ~szept. 22-23 (266. nap)
+      const eclipticLon = deg2rad((360 / 365) * (dayOfYear - 80));
+      const declRad = Math.asin(Math.sin(eps) * Math.sin(eclipticLon));
+      const declDeg = rad2deg(declRad);
+
+      const latRad = deg2rad(latDeg);
+      const cosH0 = THREE.MathUtils.clamp(-Math.tan(latRad) * Math.tan(declRad), -1, 1);
+      const h0Rad = Math.acos(cosH0);
+      const h0Deg = rad2deg(h0Rad);
+
+      const halfDayHours = h0Deg / 15;
+      const sunsetHour = 12 + halfDayHours;
+
+      // Napnyugtakor magasság h = 0: cos(az_from_south) = sin(decl) / cos(lat)
+      const cosAzSouth = THREE.MathUtils.clamp(Math.sin(declRad) / Math.cos(latRad), -1, 1);
+      const azSouthDeg = rad2deg(Math.acos(cosAzSouth)); // szög dél felől nyugat felé
+
+      return { declDeg, declRad, h0Deg, halfDayHours, sunsetHour, azSouthDeg };
+    }
+
+    function formatHoursToClock(hoursFloat) {
+      const totalMins = Math.round(hoursFloat * 60);
+      const h = Math.floor(totalMins / 60) % 24;
+      const m = totalMins % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    // Azimut (fok, 0 = Észak, 90 = Kelet, 180 = Dél, 270 = Nyugat) és magasság (altDeg) -> 3D pont
+    // Koordinátarendszer: +Z = Dél, -Z = Észak, +X = Kelet, -X = Nyugat, +Y = Zenit
+    function altAzToVec3(altDeg, azDeg, radius = 6) {
+      const alt = deg2rad(altDeg);
+      const az = deg2rad(azDeg);
+      const rCosAlt = radius * Math.cos(alt);
+      const x = rCosAlt * Math.sin(az);
+      const y = radius * Math.sin(alt);
+      const z = -rCosAlt * Math.cos(az);
+      return new THREE.Vector3(x, y, z);
+    }
+
+    function sunPositionAtHour(hour, latRad, declRad, radius = 6) {
+      // Óraszög H: délben (12h) H = 0, délután H > 0 (nyugat felé)
+      const H = deg2rad((hour - 12) * 15);
+      const sinAlt = Math.sin(latRad) * Math.sin(declRad) + Math.cos(latRad) * Math.cos(declRad) * Math.cos(H);
+      const alt = Math.asin(THREE.MathUtils.clamp(sinAlt, -1, 1));
+
+      // Irányszög dél felől nyugat felé (azSouth):
+      // cos(azSouth) = (sin(decl) - sin(lat)*sin(alt)) / (cos(lat)*cos(alt))
+      const denom = Math.cos(latRad) * Math.cos(alt);
+      let cosAzSouth = Math.abs(denom) < 1e-6 ? 0 : (Math.sin(declRad) - Math.sin(latRad) * Math.sin(alt)) / denom;
+      cosAzSouth = THREE.MathUtils.clamp(cosAzSouth, -1, 1);
+      let azSouth = Math.acos(cosAzSouth);
+      if (Math.sin(H) < 0) {
+        // Délelőtt (H < 0): dél felől kelet felé
+        azSouth = -azSouth;
+      }
+      // Dél = 180°, Nyugat = 270° (azSouth > 0 esetén 180 + azSouth)
+      const azNorthCW = 180 + rad2deg(azSouth);
+      return altAzToVec3(rad2deg(alt), azNorthCW, radius);
+    }
+
+    function makeTextSprite(text, color = '#f8fafc', bg = 'rgba(15,23,42,0.82)') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 84;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(10, 12, 236, 60, 12);
+      ctx.fill();
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 43);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.7, 0.56, 1);
+      sprite.renderOrder = 10;
+      return sprite;
+    }
+
+    // 3D jelenet felépítése
+    const container = document.getElementById('scene');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(8.5, 6.2, 9.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0.8, 0);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+    const sunLight = new THREE.PointLight(0xffdd77, 2.2, 40);
+    scene.add(sunLight);
+
+    const R = 6;
+
+    // Horizont sík és rács
+    const horizonDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(R, 64),
+      new THREE.MeshStandardMaterial({
+        color: 0x0f293a,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    horizonDisc.rotation.x = -Math.PI / 2;
+    scene.add(horizonDisc);
+
+    const horizonRing = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(
+        Array.from({ length: 128 }, (_, i) => {
+          const a = (i / 128) * Math.PI * 2;
+          return new THREE.Vector3(R * Math.cos(a), 0, R * Math.sin(a));
+        })
+      ),
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 })
+    );
+    scene.add(horizonRing);
+
+    const grid = new THREE.PolarGridHelper(R, 8, 4, 64, 0x334155, 0x1e293b);
+    grid.position.y = -0.01;
+    scene.add(grid);
+
+    // Égtájak a horizonton (+Z = Dél, -Z = Észak, +X = Kelet, -X = Nyugat)
+    const dirs = [
+      { label: 'DÉL (0°)', pos: new THREE.Vector3(0, 0.25, R + 0.65), color: '#38bdf8' },
+      { label: 'ÉSZAK', pos: new THREE.Vector3(0, 0.25, -R - 0.65), color: '#94a3b8' },
+      { label: 'KELET', pos: new THREE.Vector3(R + 0.65, 0.25, 0), color: '#94a3b8' },
+      { label: 'NYUGAT', pos: new THREE.Vector3(-R - 0.65, 0.25, 0), color: '#fbbf24' }
+    ];
+    dirs.forEach((d) => {
+      const sp = makeTextSprite(d.label, d.color);
+      sp.position.copy(d.pos);
+      scene.add(sp);
+    });
+
+    // Dél irányú sugár a középponttól
+    scene.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.02, 0), new THREE.Vector3(0, 0.02, R)]),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+      )
+    );
+
+    // Dinamikus elemek csoportja
+    const dynamicGroup = new THREE.Group();
+    scene.add(dynamicGroup);
+
+    // Mozgatható Nap gömb
+    const sunMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+    );
+    scene.add(sunMesh);
+
+    const latSlider = document.getElementById('lat-slider');
+    const hourSlider = document.getElementById('hour-slider');
+
+    function updateVisualization() {
+      dynamicGroup.clear();
+
+      const latDeg = parseFloat(latSlider.value);
+      const latRad = deg2rad(latDeg);
+      const data = computeSolarData(latDeg);
+      const { declDeg, declRad, h0Deg, sunsetHour, azSouthDeg } = data;
+
+      document.getElementById('lat-val').textContent = `${latDeg.toFixed(2)}° É`;
+      document.getElementById('sunset-time').textContent = formatHoursToClock(sunsetHour);
+      document.getElementById('azimuth-south').textContent = `${azSouthDeg.toFixed(1)}°`;
+
+      document.getElementById('calc-box').textContent =
+`δ ≈ ${declDeg.toFixed(2)}°
+cos(H₀) = -tan(${latDeg.toFixed(2)}°) · tan(${declDeg.toFixed(2)}°)
+H₀ ≈ ${h0Deg.toFixed(2)}°  →  Δt ≈ ${data.halfDayHours.toFixed(2)} óra
+t_nyugta ≈ ${formatHoursToClock(sunsetHour)}
+
+cos(a_D) = sin(${declDeg.toFixed(2)}°) / cos(${latDeg.toFixed(2)}°)
+a_D (Dél felől Nyugat felé) ≈ ${azSouthDeg.toFixed(1)}°`;
+
+      // Napi pálya íve
+      const pathPts = [];
+      for (let h = 4; h <= 20; h += 0.1) {
+        pathPts.push(sunPositionAtHour(h, latRad, declRad, R));
+      }
+      dynamicGroup.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pathPts),
+          new THREE.LineBasicMaterial({ color: 0xfbbf24 })
+        )
+      );
+
+      // Napnyugta pont a horizonton (Dél = 180°, Nyugat = 270° -> 180 + azSouthDeg)
+      const sunsetPos = altAzToVec3(0, 180 + azSouthDeg, R);
+      const sunsetMarker = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      sunsetMarker.position.copy(sunsetPos);
+      dynamicGroup.add(sunsetMarker);
+
+      const sunsetLabel = makeTextSprite(`Nyugta: ${formatHoursToClock(sunsetHour)}`, '#fdba74');
+      sunsetLabel.position.copy(sunsetPos).add(new THREE.Vector3(0, 0.55, 0));
+      dynamicGroup.add(sunsetLabel);
+
+      // Szögív Dél (+Z, 180°) és a napnyugta iránya között a horizonton
+      const arcPts = [];
+      const steps = 36;
+      for (let i = 0; i <= steps; i++) {
+        const az = 180 + (azSouthDeg * i) / steps;
+        arcPts.push(altAzToVec3(0, az, R * 0.45));
+      }
+      dynamicGroup.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(arcPts),
+          new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+        )
+      );
+
+      const angleLabel = makeTextSprite(`${azSouthDeg.toFixed(1)}° D-től`, '#7dd3fc');
+      const midPt = altAzToVec3(0, 180 + azSouthDeg * 0.5, R * 0.56);
+      angleLabel.position.copy(midPt).add(new THREE.Vector3(0, 0.25, 0));
+      dynamicGroup.add(angleLabel);
+
+      // Aktuális csúszka szerinti Nap-pozíció
+      const curHour = parseFloat(hourSlider.value);
+      const curSunPos = sunPositionAtHour(curHour, latRad, declRad, R);
+      sunMesh.position.copy(curSunPos);
+      sunLight.position.copy(curSunPos);
+      document.getElementById('time-slider-val').textContent = formatHoursToClock(curHour);
+    }
+
+    latSlider.addEventListener('input', updateVisualization);
+    hourSlider.addEventListener('input', updateVisualization);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    updateVisualization();
+
+    (function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    })();
+  </script>
+</body>
+</html>

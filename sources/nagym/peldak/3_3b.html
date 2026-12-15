@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <title>3. beadandó – 2.b) Másodrendű görbék (kúpszeletek)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      overflow: hidden;
+    }
+    #plot-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+    #plot-canvas.dragging { cursor: grabbing; }
+
+    #hud-panel {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+      width: 410px;
+      max-width: calc(100vw - 28px);
+      max-height: calc(100vh - 28px);
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    button {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+    button:hover { background: #334155; }
+    button.active {
+      background: #2563eb;
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+    #reset-btn {
+      background: #0f766e;
+      border-color: #2dd4bf;
+      color: #ffffff;
+    }
+    #reset-btn:hover { background: #115e59; }
+
+    .eq {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: rgba(2, 6, 23, 0.75);
+      padding: 7px 9px;
+      border-radius: 6px;
+      margin: 6px 0 8px;
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: pre-line;
+    }
+    .status-line {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      font-size: 12px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="plot-canvas"></canvas>
+
+  <div id="hud-panel">
+    <div class="btn-row">
+      <button type="button" class="mode-btn active" data-mode="1">1. görbe</button>
+      <button type="button" class="mode-btn" data-mode="2">2. görbe</button>
+      <button type="button" class="mode-btn" data-mode="both">Mindkettő</button>
+      <button type="button" id="reset-btn">Alapnézet</button>
+    </div>
+    <div id="info-box"></div>
+    <div class="status-line" id="status-line">
+      Húzás: eltolás · Görgő: nagyítás · Alapnézet: visszaállítás
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Általános 2D másodrendű görbe elemzése: A*x^2 + B*x*y + C*y^2 + D*x + E*y + F = 0
+     */
+    function solveConic({ id, title, A, B, C, D, E, F, color }) {
+      const b = B / 2;
+      const det = A * C - b * b;
+      const x0 = -(C * (D / 2) - b * (E / 2)) / det;
+      const y0 = -(-b * (D / 2) + A * (E / 2)) / det;
+
+      const rhs = -(A * x0 * x0 + B * x0 * y0 + C * y0 * y0 + D * x0 + E * y0 + F);
+
+      const trace = A + C;
+      const root = Math.sqrt((A - C) * (A - C) + 4 * b * b);
+      const lambda1 = (trace + root) / 2;
+      const lambda2 = (trace - root) / 2;
+
+      let vx = -b;
+      let vy = A - lambda1;
+      if (Math.hypot(vx, vy) < 1e-10) {
+        vx = C - lambda1;
+        vy = -b;
+      }
+      const len = Math.hypot(vx, vy);
+      const e1 = { x: vx / len, y: vy / len };
+      const e2 = { x: -e1.y, y: e1.x };
+      const angleDeg = (Math.atan2(e1.y, e1.x) * 180) / Math.PI;
+
+      const k1 = rhs / lambda1;
+      const k2 = rhs / lambda2;
+
+      let kind = 'Ismeretlen';
+      let axesText = '';
+      if (k1 > 0 && k2 > 0) {
+        kind = 'Ellipszis';
+        axesText = `Féltengelyek: a = ${Math.sqrt(k1).toFixed(3)} (e₁), b = ${Math.sqrt(k2).toFixed(3)} (e₂)`;
+      } else if (k1 * k2 < 0) {
+        kind = 'Hiperbola';
+        axesText = k1 > 0
+          ? `Valós: a = ${Math.sqrt(k1).toFixed(3)} (e₁), képzetes: b = ${Math.sqrt(-k2).toFixed(3)} (e₂)`
+          : `Valós: a = ${Math.sqrt(k2).toFixed(3)} (e₂), képzetes: b = ${Math.sqrt(-k1).toFixed(3)} (e₁)`;
+      }
+
+      return {
+        id, title, color,
+        center: { x: x0, y: y0 },
+        lambda1, lambda2, rhs, k1, k2,
+        e1, e2, angleDeg, kind, axesText
+      };
+    }
+
+    const CONICS = [
+      solveConic({
+        id: '1',
+        title: '1. görbe: 14x² + 11y² − 4xy − 56x + 40y + 26 = 0',
+        A: 14, B: -4, C: 11, D: -56, E: 40, F: 26,
+        color: '#38bdf8'
+      }),
+      solveConic({
+        id: '2',
+        title: '2. görbe: 26x² − 6y² + 24xy + 80x + 60y − 20 = 0',
+        A: 26, B: 24, C: -6, D: 80, E: 60, F: -20,
+        color: '#f97316'
+      })
+    ];
+
+    /**
+     * Újraírt nézet- és kamerakezelő objektum.
+     */
+    function createCameraController(canvas) {
+      const ctx = canvas.getContext('2d');
+      const camera = {
+        scale: 52,
+        panX: 0,
+        panY: 0,
+        isPanning: false,
+        startX: 0,
+        startY: 0
+      };
+
+      function syncCanvasSize() {
+        const dpr = window.devicePixelRatio || 1;
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function worldToScreen(wx, wy) {
+        return {
+          x: camera.panX + wx * camera.scale,
+          y: camera.panY - wy * camera.scale
+        };
+      }
+
+      function screenToWorld(sx, sy) {
+        return {
+          x: (sx - camera.panX) / camera.scale,
+          y: (camera.panY - sy) / camera.scale
+        };
+      }
+
+      function focusOn(worldCenter, targetScale) {
+        const panel = document.getElementById('hud-panel');
+        const panelRight = panel ? panel.getBoundingClientRect().right : 0;
+        const freeLeft = Math.max(panelRight, 0);
+        const freeWidth = Math.max(window.innerWidth - freeLeft, 200);
+
+        const targetScreenX = freeLeft + freeWidth * 0.5;
+        const targetScreenY = window.innerHeight * 0.5;
+
+        camera.scale = targetScale;
+        camera.panX = targetScreenX - worldCenter.x * targetScale;
+        camera.panY = targetScreenY + worldCenter.y * targetScale;
+      }
+
+      function attachEvents(onChange) {
+        canvas.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          camera.isPanning = true;
+          camera.startX = e.clientX - camera.panX;
+          camera.startY = e.clientY - camera.panY;
+          canvas.classList.add('dragging');
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (!camera.isPanning) return;
+          camera.panX = e.clientX - camera.startX;
+          camera.panY = e.clientY - camera.startY;
+          onChange();
+        });
+
+        window.addEventListener('pointerup', () => {
+          if (!camera.isPanning) return;
+          camera.isPanning = false;
+          canvas.classList.remove('dragging');
+        });
+
+        canvas.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const before = screenToWorld(e.clientX, e.clientY);
+          const zoomFactor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+          camera.scale = Math.min(Math.max(camera.scale * zoomFactor, 8), 300);
+          camera.panX = e.clientX - before.x * camera.scale;
+          camera.panY = e.clientY + before.y * camera.scale;
+          onChange();
+        }, { passive: false });
+      }
+
+      syncCanvasSize();
+      return { ctx, camera, syncCanvasSize, worldToScreen, screenToWorld, focusOn, attachEvents };
+    }
+
+    function renderGrid(cam) {
+      const { ctx, camera, worldToScreen, screenToWorld } = cam;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      const tl = screenToWorld(0, 0);
+      const br = screenToWorld(w, h);
+      const xMin = Math.floor(tl.x) - 1;
+      const xMax = Math.ceil(br.x) + 1;
+      const yMin = Math.floor(br.y) - 1;
+      const yMax = Math.ceil(tl.y) + 1;
+
+      const origin = worldToScreen(0, 0);
+      ctx.font = '11px sans-serif';
+
+      for (let x = xMin; x <= xMax; x++) {
+        const p = worldToScreen(x, 0);
+        ctx.strokeStyle = x === 0 ? '#64748b' : 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = x === 0 ? 1.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(p.x, 0);
+        ctx.lineTo(p.x, h);
+        ctx.stroke();
+
+        if (x !== 0 && camera.scale >= 20) {
+          ctx.fillStyle = '#64748b';
+          const labelY = Math.min(Math.max(origin.y + 14, 14), h - 6);
+          ctx.fillText(String(x), p.x + 3, labelY);
+        }
+      }
+
+      for (let y = yMin; y <= yMax; y++) {
+        const p = worldToScreen(0, y);
+        ctx.strokeStyle = y === 0 ? '#64748b' : 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = y === 0 ? 1.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(0, p.y);
+        ctx.lineTo(w, p.y);
+        ctx.stroke();
+
+        if (y !== 0 && camera.scale >= 20) {
+          ctx.fillStyle = '#64748b';
+          const labelX = Math.min(Math.max(origin.x + 5, 6), w - 24);
+          ctx.fillText(String(y), labelX, p.y - 4);
+        }
+      }
+    }
+
+    function renderConic(cam, conic) {
+      const { ctx, worldToScreen } = cam;
+      const { center, e1, e2, k1, k2, color } = conic;
+
+      const toWorldFromEigen = (u, v) => ({
+        x: center.x + u * e1.x + v * e2.x,
+        y: center.y + u * e1.y + v * e2.y
+      });
+
+      // Főtengelyek (szaggatott)
+      ctx.save();
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.4;
+      for (const dir of [e1, e2]) {
+        const a = worldToScreen(center.x - dir.x * 15, center.y - dir.y * 15);
+        const b = worldToScreen(center.x + dir.x * 15, center.y + dir.y * 15);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Görbe
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.6;
+
+      if (k1 > 0 && k2 > 0) {
+        const a = Math.sqrt(k1);
+        const b = Math.sqrt(k2);
+        ctx.beginPath();
+        for (let i = 0; i <= 240; i++) {
+          const t = (i / 240) * Math.PI * 2;
+          const pt = toWorldFromEigen(a * Math.cos(t), b * Math.sin(t));
+          const sp = worldToScreen(pt.x, pt.y);
+          if (i === 0) ctx.moveTo(sp.x, sp.y);
+          else ctx.lineTo(sp.x, sp.y);
+        }
+        ctx.stroke();
+      } else if (k1 * k2 < 0) {
+        for (const sign of [-1, 1]) {
+          ctx.beginPath();
+          for (let i = 0; i <= 180; i++) {
+            const t = -2.5 + (5 * i) / 180;
+            const u = k1 > 0 ? sign * Math.sqrt(k1) * Math.cosh(t) : Math.sqrt(-k1) * Math.sinh(t);
+            const v = k1 > 0 ? Math.sqrt(-k2) * Math.sinh(t) : sign * Math.sqrt(k2) * Math.cosh(t);
+            const pt = toWorldFromEigen(u, v);
+            const sp = worldToScreen(pt.x, pt.y);
+            if (i === 0) ctx.moveTo(sp.x, sp.y);
+            else ctx.lineTo(sp.x, sp.y);
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      // Középpont és bázisvektorok
+      const cPos = worldToScreen(center.x, center.y);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(cPos.x, cPos.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`O(${center.x.toFixed(1)}, ${center.y.toFixed(1)})`, cPos.x + 7, cPos.y - 7);
+
+      for (const [vec, tag] of [[e1, 'e₁'], [e2, 'e₂']]) {
+        const end = worldToScreen(center.x + vec.x * 1.4, center.y + vec.y * 1.4);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cPos.x, cPos.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.fillText(tag, end.x + 4, end.y - 4);
+      }
+    }
+
+    function renderDetails(mode) {
+      const items = mode === '1' ? [CONICS[0]] : mode === '2' ? [CONICS[1]] : CONICS;
+      document.getElementById('info-box').innerHTML = items.map((c) => `
+        <div style="margin-bottom:8px;">
+          <b style="color:${c.color}">${c.title}</b><br>
+          <b>Típus:</b> ${c.kind} · <b>Középpont:</b> (${c.center.x.toFixed(2)}, ${c.center.y.toFixed(2)})
+          <div class="eq">λ₁ = ${c.lambda1.toFixed(2)},  λ₂ = ${c.lambda2.toFixed(2)}
+Kanonikus: ${c.lambda1.toFixed(1)}·u² + (${c.lambda2.toFixed(1)})·v² = ${c.rhs.toFixed(1)}
+${c.axesText}
+e₁ = (${c.e1.x.toFixed(3)}, ${c.e1.y.toFixed(3)}) [${c.angleDeg.toFixed(1)}°]
+e₂ = (${c.e2.x.toFixed(3)}, ${c.e2.y.toFixed(3)})</div>
+        </div>
+      `).join('');
+    }
+
+    function getDefaultPreset(mode) {
+      if (mode === '2') return { center: CONICS[1].center, scale: 44, label: '2. görbe alapnézet' };
+      if (mode === 'both') return { center: { x: 0, y: -1 }, scale: 34, label: 'Mindkét görbe alapnézet' };
+      return { center: CONICS[0].center, scale: 52, label: '1. görbe alapnézet' };
+    }
+
+    function initApp() {
+      const canvas = document.getElementById('plot-canvas');
+      const statusEl = document.getElementById('status-line');
+      const cam = createCameraController(canvas);
+      let currentMode = '1';
+
+      function redraw() {
+        renderGrid(cam);
+        if (currentMode === '1' || currentMode === 'both') renderConic(cam, CONICS[0]);
+        if (currentMode === '2' || currentMode === 'both') renderConic(cam, CONICS[1]);
+      }
+
+      function applyReset(note = 'Alapnézet visszaállítva') {
+        const preset = getDefaultPreset(currentMode);
+        cam.focusOn(preset.center, preset.scale);
+        redraw();
+        statusEl.textContent = `${note} (${preset.label}, nagyítás: ${preset.scale} px/egység)`;
+      }
+
+      function switchMode(nextMode) {
+        currentMode = nextMode;
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mode === nextMode);
+        });
+        renderDetails(nextMode);
+        applyReset('Mód váltva');
+      }
+
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+      });
+
+      document.getElementById('reset-btn').addEventListener('click', () => {
+        applyReset('Alapnézet visszaállítva');
+      });
+
+      cam.attachEvents(redraw);
+
+      window.addEventListener('resize', () => {
+        cam.syncCanvasSize();
+        redraw();
+      });
+
+      renderDetails(currentMode);
+      applyReset('Kezdeti nézet');
+    }
+
+    initApp();
+  </script>
+</body>
+</html>

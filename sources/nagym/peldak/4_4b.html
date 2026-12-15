@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <title>4. beadandó – 4.b) Zárt vonalintegrál és potenciál</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      overflow: hidden;
+    }
+    #canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+    #canvas.dragging { cursor: grabbing; }
+
+    #panel {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 20;
+      width: 390px;
+      max-width: calc(100vw - 28px);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin: 8px 0;
+      flex-wrap: wrap;
+    }
+    button {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+    button:hover { background: #334155; }
+    button.active { background: #2563eb; border-color: #60a5fa; }
+
+    .box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: rgba(2, 6, 23, 0.75);
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: pre-line;
+    }
+    .muted { color: #94a3b8; font-size: 12px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div id="panel">
+    <b>4.b) Zárt vonalintegrál örvénymentes mezőben</b>
+    <div class="row">
+      <label><input type="checkbox" id="toggle-field" checked /> Vektormező v⃗(x,y)</label>
+      <label><input type="checkbox" id="toggle-pot" checked /> Potenciál háttér Φ(x,y)</label>
+      <button type="button" id="reset-view">Alapnézet</button>
+    </div>
+    <div class="box" id="readout"></div>
+    <div class="muted">
+      Egér húzás: eltolás · Görgő: nagyítás · Piros: γ görbe · Fekete pont: origó (szingularitás)
+    </div>
+  </div>
+
+  <script>
+    /**
+     * A 4.b) feladat vektormezője:
+     * v_x = x(x^2 - 3y^2) / (x^2 + y^2)^3
+     * v_y = y(3x^2 - y^2) / (x^2 + y^2)^3
+     */
+    function evalVectorField(x, y) {
+      const r2 = x * x + y * y;
+      if (r2 < 1e-8) return { vx: 0, vy: 0 };
+      const denom = Math.pow(r2, 3);
+      return {
+        vx: (x * (x * x - 3 * y * y)) / denom,
+        vy: (y * (3 * x * x - y * y)) / denom
+      };
+    }
+
+    /**
+     * Egyértékű skalárpotenciál:
+     * Phi(x, y) = -(x^2 - y^2) / (2 * (x^2 + y^2)^2)
+     */
+    function evalPotential(x, y) {
+      const r2 = x * x + y * y;
+      if (r2 < 1e-8) return 0;
+      return -(x * x - y * y) / (2 * r2 * r2);
+    }
+
+    /**
+     * Felépíti a feladatlapon látható, az origót körülölelő, fogazott + jobb oldalon elnyúló γ görbét.
+     */
+    function buildGammaCurve() {
+      const pts = [];
+      // Bal oldali csillagszerű / fogazott rész az origó körül
+      const starSpikes = 18;
+      for (let i = 0; i < starSpikes; i++) {
+        const angle = Math.PI * 0.42 + (i / (starSpikes - 1)) * Math.PI * 1.16;
+        const r = i % 2 === 0 ? 1.55 : 0.88;
+        pts.push({ x: r * Math.cos(angle), y: r * Math.sin(angle) });
+      }
+      // Felső gerinc jobbra (pozitív körüljárás)
+      pts.push({ x: 1.8, y: 1.15 });
+      pts.push({ x: 3.4, y: 1.32 });
+      // Jobb oldali szárny-fogazás
+      pts.push({ x: 4.8, y: 0.78 });
+      pts.push({ x: 3.85, y: 0.45 });
+      pts.push({ x: 4.95, y: 0.22 });
+      pts.push({ x: 3.75, y: -0.08 });
+      pts.push({ x: 4.65, y: -0.62 });
+      pts.push({ x: 3.55, y: -0.52 });
+      // Alsó gerinc vissza balra
+      pts.push({ x: 2.35, y: -0.82 });
+      pts.push({ x: 1.15, y: -0.52 });
+      return pts;
+    }
+
+    /**
+     * Numerikus vonalintegrál a zárt poligon-görbe mentén: sum(v_avg · dr)
+     */
+    function integrateAroundPolygon(points) {
+      let total = 0;
+      for (let i = 0; i < points.length; i++) {
+        const p0 = points[i];
+        const p1 = points[(i + 1) % points.length];
+        const subSteps = 25;
+        for (let s = 0; s < subSteps; s++) {
+          const t0 = s / subSteps;
+          const t1 = (s + 1) / subSteps;
+          const tm = 0.5 * (t0 + t1);
+          const xm = p0.x + (p1.x - p0.x) * tm;
+          const ym = p0.y + (p1.y - p0.y) * tm;
+          const dx = (p1.x - p0.x) / subSteps;
+          const dy = (p1.y - p0.y) / subSteps;
+          const { vx, vy } = evalVectorField(xm, ym);
+          total += vx * dx + vy * dy;
+        }
+      }
+      return total;
+    }
+
+    function createView(canvas) {
+      const ctx = canvas.getContext('2d');
+      const state = { scale: 95, panX: 0, panY: 0, dragging: false, sx: 0, sy: 0 };
+
+      function resize() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.floor(window.innerWidth * dpr);
+        canvas.height = Math.floor(window.innerHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function toScreen(wx, wy) {
+        return { x: state.panX + wx * state.scale, y: state.panY - wy * state.scale };
+      }
+
+      function toWorld(sx, sy) {
+        return { x: (sx - state.panX) / state.scale, y: (state.panY - sy) / state.scale };
+      }
+
+      function resetView() {
+        const panel = document.getElementById('panel');
+        const freeLeft = panel ? panel.getBoundingClientRect().right : 0;
+        const cx = freeLeft + (window.innerWidth - freeLeft) * 0.5;
+        const cy = window.innerHeight * 0.5;
+        state.scale = Math.min(window.innerWidth, window.innerHeight) / 7.5;
+        state.panX = cx - 1.6 * state.scale;
+        state.panY = cy;
+      }
+
+      resize();
+      return { ctx, state, resize, toScreen, toWorld, resetView };
+    }
+
+    const canvas = document.getElementById('canvas');
+    const view = createView(canvas);
+    const gammaPts = buildGammaCurve();
+    const numericIntegral = integrateAroundPolygon(gammaPts);
+
+    let showField = true;
+    let showPotential = true;
+
+    function drawPotentialHeatmap() {
+      if (!showPotential) return;
+      const { ctx, toWorld } = view;
+      const step = 12;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      for (let py = 0; py < h; py += step) {
+        for (let px = 0; px < w; px += step) {
+          const { x, y } = toWorld(px + step * 0.5, py + step * 0.5);
+          const phi = Math.tanh(evalPotential(x, y) * 2.5);
+          if (phi >= 0) {
+            ctx.fillStyle = `rgba(56, 189, 248, ${(phi * 0.22).toFixed(3)})`;
+          } else {
+            ctx.fillStyle = `rgba(251, 146, 60, ${(-phi * 0.22).toFixed(3)})`;
+          }
+          ctx.fillRect(px, py, step, step);
+        }
+      }
+    }
+
+    function drawAxes() {
+      const { ctx, toScreen } = view;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const o = toScreen(0, 0);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, o.y); ctx.lineTo(w, o.y);
+      ctx.moveTo(o.x, 0); ctx.lineTo(o.x, h);
+      ctx.stroke();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('x', w - 18, o.y - 6);
+      ctx.fillText('y', o.x + 7, 16);
+    }
+
+    function drawVectorField() {
+      if (!showField) return;
+      const { ctx, toScreen, toWorld } = view;
+      const stepPx = 38;
+      for (let sy = 20; sy < window.innerHeight - 20; sy += stepPx) {
+        for (let sx = 20; sx < window.innerWidth - 20; sx += stepPx) {
+          const { x, y } = toWorld(sx, sy);
+          const { vx, vy } = evalVectorField(x, y);
+          const mag = Math.hypot(vx, vy);
+          if (mag < 1e-6) continue;
+          const len = Math.min(14, 4 + Math.log1p(mag) * 4);
+          const dx = (vx / mag) * len;
+          const dy = -(vy / mag) * len;
+
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + dx, sy + dy);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+          ctx.beginPath();
+          ctx.arc(sx + dx, sy + dy, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawGammaAndOrigin() {
+      const { ctx, toScreen } = view;
+
+      // Zárt γ görbe
+      ctx.save();
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      gammaPts.forEach((p, idx) => {
+        const sp = toScreen(p.x, p.y);
+        if (idx === 0) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
+      });
+      ctx.closePath();
+      ctx.stroke();
+
+      // Körüljárási irány nyilak az élek közepén
+      ctx.fillStyle = '#fca5a5';
+      for (let i = 0; i < gammaPts.length; i += 2) {
+        const a = toScreen(gammaPts[i].x, gammaPts[i].y);
+        const b = toScreen(gammaPts[(i + 1) % gammaPts.length].x, gammaPts[(i + 1) % gammaPts.length].y);
+        const mx = (a.x + b.x) * 0.5;
+        const my = (a.y + b.y) * 0.5;
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.lineTo(-4, -3.5);
+        ctx.lineTo(-4, 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      // Origó (0, 0) szingularitás jelölése
+      const o = toScreen(0, 0);
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    function render() {
+      view.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      drawPotentialHeatmap();
+      drawAxes();
+      drawVectorField();
+      drawGammaAndOrigin();
+
+      document.getElementById('readout').textContent =
+`rot v⃗ = 0  (x² + y² > 0 esetén)
+Φ(x,y) = -(x² - y²) / [2(x² + y²)²]  (egyértékű!)
+
+Analitikus zárt integrál:  ∮_γ dr · v⃗ = 0
+Numerikus összeg γ mentén: ${numericIntegral.toExponential(2)}  (≈ 0)`;
+    }
+
+    document.getElementById('toggle-field').addEventListener('change', (e) => {
+      showField = e.target.checked;
+      render();
+    });
+
+    document.getElementById('toggle-pot').addEventListener('change', (e) => {
+      showPotential = e.target.checked;
+      render();
+    });
+
+    document.getElementById('reset-view').addEventListener('click', () => {
+      view.resetView();
+      render();
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      view.state.dragging = true;
+      view.state.sx = e.clientX - view.state.panX;
+      view.state.sy = e.clientY - view.state.panY;
+      canvas.classList.add('dragging');
+    });
+
+    window.addEventListener('mouseup', () => {
+      view.state.dragging = false;
+      canvas.classList.remove('dragging');
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!view.state.dragging) return;
+      view.state.panX = e.clientX - view.state.sx;
+      view.state.panY = e.clientY - view.state.sy;
+      render();
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const before = view.toWorld(e.clientX, e.clientY);
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      view.state.scale = Math.min(Math.max(view.state.scale * factor, 25), 350);
+      view.state.panX = e.clientX - before.x * view.state.scale;
+      view.state.panY = e.clientY + before.y * view.state.scale;
+      render();
+    }, { passive: false });
+
+    window.addEventListener('resize', () => {
+      view.resize();
+      render();
+    });
+
+    view.resetView();
+    render();
+  </script>
+</body>
+</html>
