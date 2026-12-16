@@ -7,3 +7,6 @@
 	* Vektor.md -> bővebb tartalomjegyzék
 	* links.md -> link a jegyzethez online
 	* peldak/ -> beadandók
+* web_prog/
+	* ...
+	
