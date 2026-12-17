@@ -1,5 +1,5 @@
 from pathlib import Path
-from config import p, SKIP_DIRS
+from config import p, SKIP_DIRS, OUTPUT_DIR
 
 
 def _safe_path(relative_path: str) -> Path:
@@ -50,7 +50,7 @@ def read_file(path: str, offset: int = 0, max_chars: int = 8000) -> str:
  
     try:
         if file.suffix.lower() == ".pdf":
-            from pypdf import PdfReader  # pip install pypdf
+            from pypdf import PdfReader 
             text = "\n".join(f"[page {i}]\n{page.extract_text() or ''}"
                              for i, page in enumerate(PdfReader(file).pages, start=1))
         else:
