@@ -1,0 +1,5 @@
+from pathlib import Path
+
+p = Path(__file__).parents[1].resolve()  # -> path to the project dir
+SKIP_DIRS = {"venv", ".git", "__pycache__"}
+MODEL = "qwen3-vl:8b"

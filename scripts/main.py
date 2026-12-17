@@ -1,38 +1,47 @@
 from ollama import chat
-from pathlib import Path
-from sys import exit
 
-p = Path(__file__).parents[1].resolve() #-> path to the project dir
+from config import MODEL
+from tools import toolset
+from config import p
 
-print(str(p))
-exit()
+GRAY, RESET = "\033[90m", "\033[0m"
 
-def read_file(path) -> list:
-    out = []
+system_prompt = (p / "scripts" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+messages = [{"role": "assistant", "content": system_prompt}]
 
-    with open(path,"r") as file:
-        for lines in file:
-            out.append(lines)
+print(f"lavis chat ({MODEL}) - type 'exit' or press Ctrl+D to quit.\n")
 
-    return out
-
-messages = [
-    {
-        "role": "user",
-        "content": "Why is the sky blue?",
-    },
-]
-
-toolset = {
-    "read_file" : read_file
-}
-
-response = chat("qwen3-vl:8b", messages=messages)
-print(response["message"]["content"])
-
-# Keep conversation context and add the new user message
-messages.append(response["message"])
-messages.append({"role": "user", "content": "Say: Have a nice day!"})
-
-response2 = chat("qwen3-vl:8b", messages=messages, think=False)
-print(response2["message"]["content"])
+#chat begin
+while True:
+    try:
+        user_input = input("You: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print("\nBye!")
+        break
+    if not user_input:
+        continue
+    if user_input.lower() in ("exit", "quit"):
+        print("Bye!")
+        break
+ 
+    messages.append({"role": "user", "content": user_input})
+    print("\nlavis: ", end="", flush=True)
+ 
+    answer = ""
+    in_thinking = False
+    for chunk in chat(MODEL, messages=messages, stream=True):
+        msg = chunk.message
+        if msg.thinking:  # the model's reasoning, shown in gray
+            if not in_thinking:
+                print(GRAY, end="")
+                in_thinking = True
+            print(msg.thinking, end="", flush=True)
+        if msg.content:  # the real answer
+            if in_thinking:
+                print(RESET + "\n", end="")
+                in_thinking = False
+            print(msg.content, end="", flush=True)
+            answer += msg.content
+    print(RESET + "\n")
+ 
+    messages.append({"role": "assistant", "content": answer})
