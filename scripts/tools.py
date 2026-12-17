@@ -69,7 +69,25 @@ def read_file(path: str, offset: int = 0, max_chars: int = 8000) -> str:
         header += f" [next offset: {end}]"
     return f"{header}\n{chunk}"
 
+def write_file(path: str, content: str) -> str:
+    """Save a file into the output/ directory (for example an HTML illustration). An existing file with the same name is overwritten.
+ 
+    Args:
+        path: File path relative to the output/ directory, e.g. "eigenvector.html". Do not include "output/".
+        content: The full text content of the file.
+    """
+    target = (OUTPUT_DIR / path).resolve()
+    if OUTPUT_DIR.resolve() not in target.parents:
+        return f"Access denied: '{path}' is outside the output directory."
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    except Exception as e:
+        return f"Could not write '{path}': {e}"
+    return f"Saved: output/{target.relative_to(OUTPUT_DIR.resolve()).as_posix()} ({len(content)} characters)"
+ 
 toolset = {
     "list_files": list_files,
     "read_file": read_file,
+    "write_file": write_file,
 }

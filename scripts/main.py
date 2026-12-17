@@ -29,7 +29,7 @@ while True:
  
     answer = ""
     in_thinking = False
-    for chunk in chat(MODEL, messages=messages, stream=True):
+    for chunk in chat(MODEL, messages=messages, stream=True, options={"num_ctx": 8192}):        
         msg = chunk.message
         if msg.thinking:  # the model's reasoning, shown in gray
             if not in_thinking:
